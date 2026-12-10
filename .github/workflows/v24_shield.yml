@@ -1,0 +1,45 @@
+name: v24 News Shield
+
+on:
+  schedule:
+    - cron: '0 4 * * 1-5'      # 06:00 Київ — ранковий звіт
+    - cron: '25 13 * * 1-5'    # 15:25 Київ — звіт перед входом
+    - cron: '15 * * * 1-5'     # Розумний годинний слот 24/5 (безліміт у Public)
+    - cron: '5 19 * * 1-5'     # Точний TTL о 21:25 Київ
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Режим запуску'
+        required: true
+        default: 'test'
+        type: choice
+        options:
+          - test
+          - daily
+          - slot
+          - ttl
+
+jobs:
+  shield:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install requests tzdata
+      - name: Run v24 News Shield
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python v24_shield_gh.py --mode "${{ inputs.mode }}"
+          elif [ "${{ github.event.schedule }}" = "0 4 * * 1-5" ] || [ "${{ github.event.schedule }}" = "25 13 * * 1-5" ]; then
+            python v24_shield_gh.py --mode daily
+          elif [ "${{ github.event.schedule }}" = "5 19 * * 1-5" ]; then
+            python v24_shield_gh.py --mode ttl
+          else
+            python v24_shield_gh.py --mode slot
+          fi
