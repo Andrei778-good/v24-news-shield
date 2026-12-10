@@ -7,7 +7,9 @@ TG_TOKEN   = os.getenv("TG_BOT_TOKEN", "").strip()
 TG_CHAT_ID = os.getenv("TG_CHAT_ID", "").strip()
 
 def fetch_fxstreet(s_u: datetime, e_u: datetime):
-    url = f"https://calendar-api.fxstreet.com/en/api/v1/eventDates/{s_u:%Y-%m-%dT%H:%M:%SZ}/{e_u:%Y-%m-%dT%H:%M:%SZ}"
+    req_s = s_u.replace(hour=0, minute=0, second=0, microsecond=0)
+    req_e = e_u.replace(hour=23, minute=59, second=59, microsecond=0)
+    url = f"https://calendar-api.fxstreet.com/en/api/v1/eventDates/{req_s:%Y-%m-%dT%H:%M:%SZ}/{req_e:%Y-%m-%dT%H:%M:%SZ}"
     r = requests.get(url, headers={"Origin": "https://www.fxstreet.com", "Referer": "https://www.fxstreet.com/", "User-Agent": "Mozilla/5.0"}, timeout=15)
     r.raise_for_status()
     evs = []
