@@ -12,6 +12,7 @@ on:
           - test
           - daily
           - slot
+          - pre_entry
           - ttl
 
 jobs:
