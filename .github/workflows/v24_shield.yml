@@ -18,13 +18,13 @@ on:
 jobs:
   shield:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-      - run: pip install requests tzdata
+      - run: pip install --quiet requests tzdata
       - name: Run v24 News Shield
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
