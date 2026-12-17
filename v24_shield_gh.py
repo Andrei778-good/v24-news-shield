@@ -10,7 +10,11 @@ def fetch_fxstreet(s_u: datetime, e_u: datetime):
     req_s = s_u.replace(hour=0, minute=0, second=0, microsecond=0)
     req_e = e_u.replace(hour=23, minute=59, second=59, microsecond=0)
     url = f"https://calendar-api.fxstreet.com/en/api/v1/eventDates/{req_s:%Y-%m-%dT%H:%M:%SZ}/{req_e:%Y-%m-%dT%H:%M:%SZ}"
-    r = requests.get(url, headers={"Origin": "https://www.fxstreet.com", "Referer": "https://www.fxstreet.com/", "User-Agent": "Mozilla/5.0"}, timeout=15)
+    r = requests.get(
+        url,
+        headers={"Origin": "https://www.fxstreet.com", "Referer": "https://www.fxstreet.com/", "User-Agent": "Mozilla/5.0"},
+        timeout=15,
+    )
     r.raise_for_status()
     evs = []
     for it in r.json():
@@ -51,10 +55,11 @@ def format_daily(now_k: datetime):
     s_k = now_k.replace(hour=0, minute=0, second=0, microsecond=0)
     evs, src, warn = get_news(s_k.astimezone(timezone.utc), (s_k + timedelta(days=1) - timedelta(seconds=1)).astimezone(timezone.utc))
     ent_str, shifted = compute_entry(evs, now_k)
+    is_morning = now_k.hour < 14
 
     lines = [
-        f"🛡️ <b>НОВИННИЙ ЩИТ ±5 ХВ — {now_k:%d.%m.%Y} (Київ)</b>",
-        f"Джерело: <i>{src}</i> | Фільтр: <b>HIGH (УСІ ВАЛЮТИ)</b>",
+        f"🛡️ <b>ТИХИЙ ЩИТ ±5 ХВ — {now_k:%d.%m.%Y} (Київ)</b>",
+        f"Джерело: <i>{src}</i> | Фільтр: <b>HIGH (УСІ ВАЛЮТИ)</b> | Авто-слоти: <b>16:00–21:30</b>",
     ]
     if warn:
         lines.append(f"\n{warn}")
@@ -74,13 +79,19 @@ def format_daily(now_k: datetime):
                 f"   └ ⛔ Дедлайн: <b>{t-timedelta(minutes=5):%H:%M}</b> (проп {t-timedelta(minutes=3):%H:%M}–{t+timedelta(minutes=5):%H:%M})"
             )
             lines.extend(f"   └ {ttl}" for ttl in titles)
+
+    if is_morning:
         lines.extend([
-            "\n<b>📋 РЕГЛАМЕНТ ДО T-5 ХВ:</b>",
-            "1) Відкладений Stop/Limit → <b>ВИДАЛИТИ</b>.",
-            "2) Поза v2.4 (до SL ≤ 1R) → <b>ЗАКРИТИ РУКАМИ</b> (SL не чіпати!).",
-            "3) Поза v2.4 у плюсі (SL &gt; 1R і TP &gt; 2R) → <b>НЕ ЧІПАТИ</b>.",
-            "4) Поза v2.4 біля цілі (TP ≤ 1.5–2R) → <b>TP на +5R</b>.",
-            "5) 🧪 <b>Модуль C (LP20)</b> → <b>ЖОРСТКИЙ T-5: ЗАКРИТИ РУКАМИ</b> по ринку (завжди, 0 порушень ±3 хв)!",
+            "\n<b>🔕 РЕЖИМ «ТИХИЙ ЩИТ» (до 16:00):</b>",
+            "• Немає відкритих поз → ігноруй новини до <b>15:25</b>.",
+            "• Є перенесена поза в плюсі (SL &gt; 1R і TP &gt; 2R) → не чіпай.",
+            "• Є перенесена слабка поза (до SL ≤ 1R) → постав ручний будильник <b>T-6 хв</b> або закрий завчасно!",
+        ])
+    else:
+        lines.extend([
+            "\n<b>📦 ПАКЕТ ДЛЯ GEMINI (15:25):</b>",
+            "• Скинь Звірку + Щит + D1-скріни кандидатів TV + шапку MT (і <i>Instrument Details</i> для нових активів).",
+            "• Авто-пінги T-20/T-10/T-6/T+5 активні у вікні <b>16:00–21:30</b>.",
         ])
     return "\n".join(lines)
 
@@ -105,14 +116,14 @@ def format_pre_entry(now_k: datetime):
         lines.append("🟢 Близьких червоних новин у слоті входу немає.")
 
     lines.extend([
-        "\n<b>✅ ЧЕКЛІСТ ПЕРЕД КНОПКОЮ (до 16:30):</b>",
-        "1) <b>D-1</b> закрита суворо на TV (<b>OANDA</b> 17:00 NY / <b>BINANCE</b> 00:00 UTC), не по Polygon/MT.",
-        "2) <b>«Поїзд не пішов»</b> та рамка <b>≤ 1.00 ATR(14)</b> виконані на поточній ціні.",
+        "\n<b>✅ ЧЕКЛІСТ ПЕРЕД КНОПКОЮ (v9 · #675976):</b>",
+        "1) <b>D-1</b> закрита на TV (<b>OANDA</b> / <b>TICKMILL:BRENT</b> / <b>THINKMARKETS:WTI</b> / <b>BINANCE</b>), не по Polygon/MT.",
+        "2) <b>«Поїзд не пішов»</b> (поточна ціна о 16:30) та рамка <b>≤ 1.00 ATR(14)</b> виконані.",
         "3) Пріоритет: <b>ДНК 1 &gt; ДНК 2 &gt; ДНК 3 &gt; Модуль B &gt; Модуль C</b> (макс. 1 FX-ордер у Модулі B).",
-        "4) Ризик/дросель: денний збиток <b>&gt; -$100</b>; при DD <b>≤ -$400</b> → ДНК 1 <b>x0.5</b>, решта <b>ПАУЗА</b> (Модуль C: ПАУЗА на $10k / x0.5 на $25k+).",
-        "5) Маржа: 1 нафта <b>≤ $3 000</b> (номінал ≤ $7 500), сумарна маржа v2.4 <b>≤ 70%</b>, спред MT <b>≤ 25% SL</b>.",
-        "6) 🧪 <b>Модуль C (2-й пріоритет · XAU/XAG/JPY LP20):</b> вхід MKT тільки якщо НЕ заважає v2.4, маржа <b>≤ 65%</b>, 0.01 лота ≤ 1R (XAG ATR ≤ $4.00) і <b>Жорсткий T-5</b>.",
-        "7) Кинь у чат <b>скрін заповненого квитка MT</b> (+ SL/TP одразу, BE/трейлінг OFF) на фінальну звірку.",
+        "4) Ризик/дросель: день <b>&gt; -$100</b>; при DD <b>≤ -$400</b> → ДНК 1 <b>x0.5</b>, решта <b>ПАУЗА</b>.",
+        "5) <b>Маржа ≤ 65% min(Bal, Eq)</b> (проп ≤ 70%!), спред MT <b>≤ 25% SL</b>. Факт-плечі #675976: <b>XAU 1:10</b> | <b>XAG 1:5</b> | <b>FX 1:50</b> | <b>BTC 1:2</b> | <b>BRENT/WTI 1:1</b> (кап 30% або соло 65%).",
+        "6) 🧪 <b>Модуль C (2-й пріоритет · LP20):</b> тільки якщо не заважає v2.4, маржа <b>≤ 65%</b>, 0.01 лота ≤ 1R (XAG ATR ≤ $4.00) і <b>Жорсткий T-5</b>.",
+        "7) Кинь у Gemini <b>скрін квитка MT</b> (+ SL/TP одразу, BE OFF) на аудит <b>🚨 Червона сирена</b>.",
     ])
     return "\n".join(lines)
 
@@ -122,7 +133,7 @@ def format_ttl(now_k: datetime):
         f"⏰ <b>TTL 21:30 (залишилось 5 хв) — {now_k:%d.%m.%Y} ({now_k:%a})</b>",
         "1) Рівно о <b>21:30 Київ</b> видали <b>ВСІ неактивовані GTC-ордери</b> (Тризуба та Модуля B).",
         "2) Перевір <b>EOD</b> по відкритих позах: <b>WTI / ДНК 2</b> — 1д; <b>ДНК 3 / Модуль C (LP20)</b> — 3д; інші <b>ДНК 1 та Модуль B</b> — 5д.",
-        "3) Перевір будильники <b>T-6 хв</b> на наступний день (для Модуля C — <b>Жорсткий T-5</b>!).",
+        "3) <b>Тихий щит:</b> якщо поза йде через ніч і до SL ≤ 1R — завтра о <b>06:00</b> перевір ранкові новини та постав будильник <b>T-6 хв</b>.",
     ]
     if is_friday:
         lines.extend([
@@ -169,22 +180,40 @@ def send_tg(text: str):
     if not TG_TOKEN or not TG_CHAT_ID:
         raise RuntimeError("Не задано TG_BOT_TOKEN або TG_CHAT_ID!")
     for i in range(0, len(text), 3900):
-        requests.post(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage",
-                      json={"chat_id": TG_CHAT_ID, "text": text[i:i+3900], "parse_mode": "HTML"}, timeout=15).raise_for_status()
+        chunk = text[i:i+3900]
+        last_err = None
+        for attempt in range(3):
+            try:
+                r = requests.post(
+                    f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage",
+                    json={"chat_id": TG_CHAT_ID, "text": chunk, "parse_mode": "HTML"},
+                    timeout=15,
+                )
+                r.raise_for_status()
+                last_err = None
+                break
+            except Exception as e:
+                last_err = e
+                time.sleep(3 * (attempt + 1))
+        if last_err:
+            print(f"[TG ERROR after 3 retries]: {last_err}")
 
 def run_slot():
     now_u = datetime.now(timezone.utc)
-    base = now_u.replace(minute=0, second=0, microsecond=0)
-    s_u = base + timedelta(hours=1) if now_u.minute >= 15 else base
-    e_u = s_u + timedelta(hours=1) - timedelta(seconds=1)
+    # Вікно: від (зараз - 10 хв) до (зараз + 85 хв), щоб о :00 ловити і T+5 минулих, і T-20 для подій на початку наступної години
+    s_u = now_u - timedelta(minutes=10)
+    e_u = now_u + timedelta(minutes=85)
     evs, src, warn = get_news(s_u, e_u)
-    print(f"Slot {s_u.astimezone(KYIV_TZ):%H:%M}-{e_u.astimezone(KYIV_TZ):%H:%M} Київ | {src} | HIGH: {len(evs)}")
+    print(f"Slot {now_u.astimezone(KYIV_TZ):%H:%M} Київ | {src} | HIGH: {len(evs)}")
     if warn and not evs:
-        send_tg(f"⚠️ <b>Збій слота {s_u.astimezone(KYIV_TZ):%H:00} Київ:</b>\n{warn}")
+        send_tg(f"⚠️ <b>Збій слота {now_u.astimezone(KYIV_TZ):%H:%M} Київ:</b>\n{warn}")
         return
     if not evs:
         return
-    sent, stop_k = set(), max(e["time"] for e in evs) + timedelta(minutes=6)
+    sent = set()
+    hard_stop_k = datetime.now(KYIV_TZ) + timedelta(minutes=58)
+    ev_stop_k = max(e["time"] for e in evs) + timedelta(minutes=6)
+    stop_k = min(hard_stop_k, ev_stop_k)
     while True:
         now_k = datetime.now(KYIV_TZ)
         for m in eval_alerts(now_k, evs, sent):
@@ -213,7 +242,7 @@ if __name__ == "__main__":
     mode = p.parse_args().mode
     if mode == "test":
         nk = datetime.now(KYIV_TZ)
-        send_tg(f"🧪 <b>ТЕСТ GITHUB SHIELD OK</b> — {nk:%d.%m.%Y %H:%M:%S} Київ.")
+        send_tg(f"🧪 <b>ТЕСТ ТИХИЙ ЩИТ v9 OK</b> — {nk:%d.%m.%Y %H:%M:%S} Київ.")
         send_tg(format_daily(nk))
         send_tg(format_pre_entry(nk))
         send_tg(format_ttl(nk))
